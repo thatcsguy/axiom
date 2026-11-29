@@ -94,6 +94,19 @@ test('Issen is solo for now: whoever starts him fights, the rest of the room wat
   closeAll(a, b);
 });
 
+test('Issen Nightmare with a bot: the bot sits out and the starter is told so (it used to just never show up)', async () => {
+  const url = base + '?room=duel2', a = await fakeClient(url, { name: 'Pat', cls: 'stormcaller', auto: true });
+  await a.until((c) => lobbyOf(c) && lobbyOf(c).members.length === 1);
+  a.send({ t: 'addBot', cls: 'duskblade' });
+  await a.until((c) => lobbyOf(c).members.length === 2);
+  a.send({ t: 'start', boss: 'duelist', nm: true });
+  await a.until((c) => c.snap && c.snap.s.boss.id === 'duelist' && c.you);
+  assert.deepEqual(a.snap.s.players.map((p) => p.id), [a.you], 'Issen is solo: only the starter is in');
+  assert.ok(a.msgs.some((m) => m.t === 'note' && /Bot 1 sits this one out/.test(m.text)), 'the starter is told the bot sat out');
+  a.send({ t: 'end' }); await a.until((q) => q.msgs.some((m) => m.t === 'end') && lobbyOf(q).phase === 'lobby');
+  closeAll(a);
+});
+
 test('a newcomer to Pentimento gets the paint already down (the catch-up); test hooks are off on a real server', async () => {
   const url = base + '?room=boss3', a = await fakeClient(url, { name: 'Ann', cls: 'stormcaller', auto: true });
   await a.until((q) => lobbyOf(q) && lobbyOf(q).members.length === 1);

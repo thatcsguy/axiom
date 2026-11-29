@@ -16,8 +16,9 @@
 //   duelist.deepen (dur) / duelist.night (dur) the phase regrades of the sky and lake, played on the client
 //   duelist.lastPetal ()                      one petal falling past the camera before The Last Petal
 //
-// Solo only for now (maxPlayers 1): every Threshold `G.player` is the boss's focus player here (the one player). The Counter
-// strikes the player whose hit it was.
+// Quick co-op: every Threshold `G.player` is the boss's focus player here, and each Draw Cut chain, Moon set and Final Verse
+// target line moves the focus to the next player in turn (nextTarget: no randomness, so solo is unchanged). The Counter strikes
+// the player whose hit it was; the storm, Moons and lines hit everyone; each bot gets its own calm spot.
 import { G, Co, rnd, vrand, NM, livePlayers } from '../core.js';
 import { V3, TAU, PI, clamp, lerp, smooth, dampAng, angTo } from '../math.js';
 import { Hz, Bul, Ent } from '../combat.js';
@@ -82,7 +83,7 @@ import { Bot } from '../bot.js';
   // phase III: the lake remembers the cut too. A pale blue ghost at the mirror image across the seam (x -> -x, angle -> -angle)
   function mirrorGhost(b, cut) { const mc = { x: -cut.x, z: cut.z, dir: -cut.dir, len: cut.len, blue: true, pair: cut }; cut.pair = mc; addGhost(b, mc); if (!G.headless) petals(mc.x, mc.z, 12, ICE); return mc; }
   function* drawCut(b, n) {
-    const S = b.state; S.walk = false;
+    const S = b.state; S.walk = false; b.nextTarget(); // co-op: each chain is aimed at the next player in turn
     for (let i = 0; i < n; i++) {
       const a = b.angToPlayer(); b.facing = a; const len = Math.max(6, edgeLen(b.pos.x, b.pos.z, a)), cut = { x: b.pos.x, z: b.pos.z, dir: a, len };
       S.fake.parryT = 1; const t = tele(b, i === 0 ? 0.95 : 0.72);
@@ -110,7 +111,7 @@ import { Bot } from '../bot.js';
   }
   function clearGhosts(S) { for (const gh of S.ghosts) { if (gh.mark) Hz.cancel(gh.mark); gh.cut = null; } }
   function* moon(b, kinds) {
-    const S = b.state; S.walk = false;
+    const S = b.state; S.walk = false; b.nextTarget();
     for (const k of kinds) {
       const x = b.pos.x, z = b.pos.z, t = moonTell(b, 0.95, k, x, z), a = b.angToPlayer(); b.facing = a; S.fake.parryT = 1;
       const fx = () => { swing(S.A, k === 'c' ? 1 : 0, 0.3); Sound.sfx('sword'); Sound.sfx('boom', 0.5); FX.shake(0.3); };
@@ -164,7 +165,7 @@ import { Bot } from '../bot.js';
     const S = b.state; S.walk = false; yield* b.cast({ name: 'Final Verse', time: 1.1 });
     petals(b.pos.x, b.pos.z, 40); b.targetable = false; S.showA = false; S.verse = true; Co.start(Post.lerpTo({ sat: 0.75, vig: 1.05 }, 0.4), 'fight');
     for (let i = 0; i < n; i++) {
-      const qa = rnd(TAU), qr = i % 3 === 0 ? 0 : rnd(2, 10), p = b.focusPlayer(), qx = i % 3 === 0 ? p.pos.x : Math.sin(qa) * qr, qz = i % 3 === 0 ? p.pos.z : Math.cos(qa) * qr, dir = rnd(TAU), ox = qx - Math.sin(dir) * 20, oz = qz - Math.cos(dir) * 20;
+      const qa = rnd(TAU), qr = i % 3 === 0 ? 0 : rnd(2, 10), p = i % 3 === 0 ? b.nextTarget() : b.focusPlayer(), qx = i % 3 === 0 ? p.pos.x : Math.sin(qa) * qr, qz = i % 3 === 0 ? p.pos.z : Math.cos(qa) * qr, dir = rnd(TAU), ox = qx - Math.sin(dir) * 20, oz = qz - Math.cos(dir) * 20;
       vTele(b, ox, oz, dir, 40, tele(b, 1.2)); Hz.rect(ox, oz, dir, 40, 2.1, tele(b, 1.2), 300, { name: 'Final Verse', color: ROSE, quiet: true, silent: true, onFire: () => cutFx(b, ox, oz, dir, 40, i % 2 ? PALE : 0xffffff) }); Sound.sfx('tick', 1, 1 + i * 0.08);
       if (mirror && i % 3 === 2) verseLine(b, -ox, oz, -dir, tele(b, 1.2) + 0.45, true);
       yield tele(b, 0.27);
@@ -384,8 +385,8 @@ import { Bot } from '../bot.js';
   }
   // the calm spot the autopilot is told about (tests: a pocket-blind autopilot ignores it): next to the duelist inside the Eye, or
   // the nearest point of a live lane while the storm blows (ranged only; melee stays on the blade, who stands at the lane's end)
-  function calmHintOf(b) {
-    const S = b.state, p = b.focusPlayer(); if (!p) return null;
+  function calmHintOf(b, p = b.focusPlayer()) {
+    const S = b.state; if (!p) return null;
     if (S.eye) { const dx = p.pos.x - S.eye.x, dz = p.pos.z - S.eye.z, d = Math.hypot(dx, dz) || 1; return { x: S.eye.x + dx / d * 2.3, z: S.eye.z + dz / d * 2.3 }; }
     if ((S.storm !== 'on' && !S.unison) || p.cls.melee) return null;
     // a point on a live lane near the player, preferably 7 m or more from the blade (who stands at the lane's far end, Moons ready)
@@ -443,7 +444,7 @@ import { Bot } from '../bot.js';
   // from WAKE.mirror the cycle's first cut also leaves the lake's mirrored ghost. A tell never starts just before a storm arm
   // reaches the player; the dash stops short rather than end within KEEP of the still one.
   function* nitenCut(b, n) {
-    const S = b.state, p = b.focusPlayer(); S.walk = false;
+    const S = b.state, p = b.nextTarget(); S.walk = false;
     for (let i = 0; i < n; i++) {
       { let w = 0; while (w < 1.5 && S.storm === 'on' && armSoon(p, 0.4)) { w += 0.05; yield 0.05; } }
       const L = S.lead, F = other(S, L), e = L.ent, a = angTo(e.pos.x, e.pos.z, p.pos.x, p.pos.z); e.facing = a;
@@ -482,7 +483,7 @@ import { Bot } from '../bot.js';
     const beats = SET.verseBeats || [n];
     for (let bi = 0; bi < beats.length; bi++) {
       for (let i = 0; i < beats[bi]; i++) {
-        const qa = rnd(TAU), qr = i % 3 === 0 ? 0 : rnd(2, 10), p = b.focusPlayer(), qx = i % 3 === 0 ? p.pos.x : Math.sin(qa) * qr, qz = i % 3 === 0 ? p.pos.z : Math.cos(qa) * qr, dir = rnd(TAU), ox = qx - Math.sin(dir) * 20, oz = qz - Math.cos(dir) * 20;
+        const qa = rnd(TAU), qr = i % 3 === 0 ? 0 : rnd(2, 10), p = i % 3 === 0 ? b.nextTarget() : b.focusPlayer(), qx = i % 3 === 0 ? p.pos.x : Math.sin(qa) * qr, qz = i % 3 === 0 ? p.pos.z : Math.cos(qa) * qr, dir = rnd(TAU), ox = qx - Math.sin(dir) * 20, oz = qz - Math.cos(dir) * 20;
         verseLine(b, ox, oz, dir, tele(b, 1.2), false); verseLine(b, -ox, oz, -dir, tele(b, 1.2) + 0.45, true); Sound.sfx('tick', 1, 1 + i * 0.08);
         yield tele(b, 0.27);
       }
@@ -512,7 +513,7 @@ import { Bot } from '../bot.js';
   // the tell until CALM.eyeAfter s after it lands (the Eye of the Moon). New Moon pushes you out into the petals; Crescent is a sidestep.
   const MOON1 = ['o', 'n', 'c', 'o', 'c', 'n'], MOON2 = [['o', 'c'], ['n', 'o'], ['c', 'n'], ['o', 'n']];
   function* nitenMoons(b, kinds) {
-    const S = b.state; S.walk = false;
+    const S = b.state; S.walk = false; b.nextTarget();
     for (const k of kinds) {
       const L = S.lead, e = L.ent, t = moonTell(b, 1.15, k, e.pos.x, e.pos.z); S.moonK = k;
       if (k === 'o') { S.calmV = (S.calmV || 0) + 1; S.eye = { x: e.pos.x, z: e.pos.z, r: CALM.eyeR, t0: G.now, until: G.now + t + CALM.eyeAfter, blue: L === S.R }; }
@@ -681,7 +682,8 @@ import { Bot } from '../bot.js';
   G.bosses.push({
     id: 'duelist', name: 'ISSEN', title: 'The Last Petal', hint: 'A duel', color: '#ff7a9a', telegraph: ROSE,
     hp: 23000, radius: 0.9, aimY: 1.6, enrage: 420,
-    maxPlayers: 1, // solo for now: party scaling and co-op mechanics come later
+    // quick co-op (Patrick 2026-11-29): the party's usual hp scaling, and each attack chain is aimed at the next player in turn
+    // (nextTarget). No co-op mechanics or tuning yet; solo runs exactly as before.
     build,
     *intro(b) { yield* Cam.shot([9, 1.2, 4], [0, 1.8, -5], [2.5, 1.7, -1], [0, 1.9, -5], 3.2, 40); swing(b.state.A, 1, 0.4); Sound.sfx('sword'); petals(0, -5, 40); yield 1.0; },
     phases: [
@@ -736,7 +738,7 @@ import { Bot } from '../bot.js';
       // Niten: attack the awake one, never the still one; hold during the tell and the grace; stand in the calm place when there is
       // one (a cut lane while the storm blows, the Eye of the Moon). Bot.pocketBlind (tests only) ignores the calm places.
       // Bot.swapBlind (tests only) ignores swaps and always attacks Issen: that autopilot must fail phase IV.
-      if (S.niten && S.lead) { if (Bot.swapBlind) return Object.assign(out, { target: b }); const L = S.lead, Fo = other(S, L), h = Object.assign(out, { target: L.ent, holdFire: L.warn > 0 || G.now < Fo.graceT || !L.ent.targetable }); if (S.calmHint && !Bot.pocketBlind) Object.assign(h, S.calmHint);
+      if (S.niten && S.lead) { if (Bot.swapBlind) return Object.assign(out, { target: b }); const L = S.lead, Fo = other(S, L), h = Object.assign(out, { target: L.ent, holdFire: L.warn > 0 || G.now < Fo.graceT || !L.ent.targetable }); const calm = !p || p === b.focusPlayer() ? S.calmHint : calmHintOf(b, p); if (calm && !Bot.pocketBlind) Object.assign(h, calm);
         // a planted cast is only started when it will finish before the next storm arm arrives
         if (S.storm && p) { const t = armAt(b, p.pos.x, p.pos.z); if (t < 3) h.noCast = t - 0.25; }
         if (L.warn > 0) stopCast(L.kneelAt); return h; }

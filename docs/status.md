@@ -1,7 +1,7 @@
 # Status
 
 Last updated 2026-11-27. A playable multiplayer prototype: a Node server, a Three.js browser client, rooms with a lobby,
-1 to 4 players, Duskblade and Stormcaller, the Training Dummy, Pentimento and Issen (solo for now). Plan steps 1 to 4 are done (step 4:
+1 to 4 players, Duskblade and Stormcaller, the Training Dummy, Pentimento and Issen (quick co-op: health scales, his chains rotate between players, no co-op mechanics yet). Plan steps 1 to 4 are done (step 4:
 your own character is predicted, the world runs on a synced clock; see "Prediction and the shared clock").
 
 ## What is ported
@@ -97,7 +97,8 @@ client described below.
   regrade levels) and the `duelist.*` cues. A watcher catches up from `pub` alone (the regrades jump to the phase now
   playing). The reflection's body shares Issen's health (`ow` in the snapshot), so the target frame shows his health.
 - **Solo fights**: a def with `maxPlayers` takes that many members, the one who pressed start first; the rest watch with a
-  note saying why. The lobby marks such a boss `solo`.
+  note saying why, and the starter is told who sits out (bots have no screen). The lobby marks such a boss `solo`. No boss
+  uses it right now (Issen went quick co-op 2026-11-29).
 - **No shader compiles mid-fight**: on entering an arena the client builds everything (including one hidden hero per class,
   so a class change or a newcomer adds no program) and runs `Warm.run`; `view.info().compiledInFight` lists any program
   compiled after that (empty on the dummy solo and in a party, and on Pentimento through 30 s).

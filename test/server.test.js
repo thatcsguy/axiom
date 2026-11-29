@@ -80,18 +80,29 @@ test('a boss locks the room; four fake players (autopilot) kill Pentimento throu
   closeAll(late, ...cs);
 });
 
-test('Issen is solo for now: whoever starts him fights, the rest of the room watches', async () => {
+test('Issen is co-op: two players fight him together and his health scales', async () => {
   const url = base + '?room=duel1', a = await fakeClient(url, { name: 'Ann', auto: true }), b = await fakeClient(url, { name: 'Bob', cls: 'stormcaller', auto: true });
   await a.until((c) => lobbyOf(c) && lobbyOf(c).members.length === 2);
-  assert.equal(a.msgs.find((m) => m.t === 'welcome').bosses.find((q) => q.id === 'duelist').solo, true);
+  assert.equal(a.msgs.find((m) => m.t === 'welcome').bosses.find((q) => q.id === 'duelist').solo, false);
   b.send({ t: 'start', boss: 'duelist' });
   await b.until((c) => c.snap && c.snap.s.boss.id === 'duelist' && c.you);
-  await a.until((c) => c.snap && c.snap.s.boss.id === 'duelist');
-  assert.equal(a.msgs.find((m) => m.t === 'start').you, null, 'Ann is not in the fight');
-  assert.ok(a.msgs.some((m) => m.t === 'note' && /solo/.test(m.text)), 'Ann is told why');
-  assert.deepEqual(b.snap.s.players.map((p) => p.id), [b.you]);
+  await a.until((c) => c.snap && c.snap.s.boss.id === 'duelist' && c.you);
+  assert.deepEqual(b.snap.s.players.map((p) => p.id).sort(), [a.you, b.you].sort());
   b.send({ t: 'end' }); await a.until((q) => q.msgs.some((m) => m.t === 'end') && lobbyOf(q).phase === 'lobby');
   closeAll(a, b);
+});
+
+test('Issen Nightmare with a Duskblade bot: the bot is in the fight (it used to be left out)', async () => {
+  const url = base + '?room=duel2', a = await fakeClient(url, { name: 'Pat', cls: 'stormcaller', auto: true });
+  await a.until((c) => lobbyOf(c) && lobbyOf(c).members.length === 1);
+  a.send({ t: 'addBot', cls: 'duskblade' });
+  await a.until((c) => lobbyOf(c).members.length === 2);
+  a.send({ t: 'start', boss: 'duelist', nm: true });
+  await a.until((c) => c.snap && c.snap.s.boss.id === 'duelist' && c.you && c.snap.s.players.length === 2);
+  assert.deepEqual(a.snap.s.players.map((p) => p.cls).sort(), ['duskblade', 'stormcaller']);
+  assert.ok(!a.msgs.some((m) => m.t === 'note' && /sits this one out/.test(m.text)));
+  a.send({ t: 'end' }); await a.until((q) => q.msgs.some((m) => m.t === 'end') && lobbyOf(q).phase === 'lobby');
+  closeAll(a);
 });
 
 test('a newcomer to Pentimento gets the paint already down (the catch-up); test hooks are off on a real server', async () => {

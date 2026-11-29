@@ -107,7 +107,12 @@ export class Room {
     w.on('message', (e) => this.onWorker(w, e));
     w.on('error', (e) => { console.error('fight worker', e); if (this.worker === w) { this.broadcast({ t: 'note', text: 'The fight crashed on the server.' }); this.stopFight(); this.backToLobby(); } });
     w.postMessage({ t: 'start', speed: this.server.speed, setup: { boss, nm: this.enc.nm, intro: !def.training && this.server.intro && !(test && test.skipIntro), phase: test ? test.phase | 0 : 0, godMode: this.enc.godMode, superDmg: this.enc.superDmg, players: party.map((q) => ({ key: q.id, cls: q.cls, name: q.name, bot: q.bot || q.auto })) }, seed: this.server.seed });
-    if (this.members.length > party.length) for (const q of this.members) if (!q.inFight) this.note(q, cap === 1 ? `${def.name} is a solo fight for now: you are watching ${m.name || 'them'}.` : `A boss takes ${cap} players: you are watching this one.`);
+    if (this.members.length > party.length) {
+      for (const q of this.members) if (!q.inFight) this.note(q, cap === 1 ? `${def.name} is a solo fight for now: you are watching ${m.name || 'them'}.` : `A boss takes ${cap} players: you are watching this one.`);
+      // tell whoever started it who was left behind too: bots have no screen of their own, so otherwise they just never show up
+      const out = this.members.filter((q) => !q.inFight).map((q) => q.name || 'a player');
+      this.note(m, (cap === 1 ? `${def.name} is a solo fight for now, so ` : `${def.name} takes ${cap} players, so `) + `${out.join(', ')} ${out.length === 1 ? 'sits' : 'sit'} this one out.`);
+    }
     this.sync();
   }
   onWorker(w, e) {
